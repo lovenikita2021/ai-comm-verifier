@@ -1,6 +1,7 @@
 import {
   MAX_MESSAGE_CHARS, RISK_LEVELS, isAnalysisResult, toLanguage, type Language,
 } from "../../../lib/analysis";
+import { clientIp, rateLimit } from "../../../lib/rateLimit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60; // seconds; confirm your hosting plan allows this
@@ -90,6 +91,14 @@ export async function POST(request: Request) {
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return fail(503, "not_configured", "ANTHROPIC_API_KEY is not set on the server.");
+
+  // 15 checks per hour per IP, counted only for requests that would cost API credits.
+  const limit = rateLimit(`analyze:${clientIp(request.headers)}`, 15);
+  if (!limit.allowed) {
+    const res = fail(429, "rate_limited", "Hourly check limit reached.");
+    res.headers.set("Retry-After", String(limit.retryAfter));
+    return res;
+  }
 
   try {
     const upstream = await fetch("https://api.anthropic.com/v1/messages", {

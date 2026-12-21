@@ -4,14 +4,24 @@ import {
   TriangleAlert, OctagonAlert, CircleCheck, CircleX, CircleHelp, ArrowRight,
   Info, LoaderCircle, Keyboard,
 } from "lucide-react";
-import { LANGUAGES, translations, SCENARIO_ANSWERS } from "./translations";
+import { LANGUAGES, translations, SCENARIO_ANSWERS } from "../lib/translations";
+import { siteCopy } from "../lib/siteCopy";
+import { About, Buy, ReserveModal } from "./Sections";
 
 const VIEWS = [
   { id: "verify", key: "1", Icon: ShieldCheck },
   { id: "check", key: "2", Icon: Search },
-  { id: "analyze", key: "3", Icon: FileSearch },
-  { id: "simulate", key: "4", Icon: GraduationCap },
+  { id: "simulate", key: "3", Icon: GraduationCap },
+  { id: "analyze", key: "4", Icon: FileSearch },
 ];
+
+const PAGES = ["home", "about", "buy", "app"];
+
+function pageFromHash() {
+  const id = window.location.hash.slice(1);
+  return PAGES.includes(id) ? id : "home";
+}
+const RISK_IDS = { "Low Risk": "low", Caution: "caution", "High Risk": "high" };
 
 const RISK = {
   low: { Icon: CircleCheck, badge: "bg-emerald-400/10 text-emerald-300 ring-emerald-400/50", bar: "bg-emerald-400" },
@@ -21,14 +31,26 @@ const RISK = {
 
 const EMPTY_DRAFT = { channel: "email", sender: "", text: "", sampleId: null };
 
-/**
- * STEP 2: replace the body of this function with a call to your backend,
- * which then calls the AI provider. Never put an API key in this file.
- * Return { isSample: false, report: { risk, summary, signs: [{title, why}], missing: [], steps: [] } }.
- */
-async function analyzeMessage({ text, channel, sender, language, sampleId }) {
-  await new Promise((resolve) => setTimeout(resolve, 700));
-  return { isSample: true, sampleId: sampleId ?? "high" };
+// Calls the server route, which holds the API key, and maps the reply to the report shape.
+async function analyzeMessage({ text, channel, sender, language }) {
+  const messageText = [`Message type: ${channel}`, sender && `Sender: ${sender}`, "Message:", text].filter(Boolean).join("\n");
+  const res = await fetch("/api/analyze", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ messageText, language }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !RISK_IDS[data?.riskLevel]) throw new Error(data?.code ?? "upstream");
+  return {
+    isSample: false,
+    report: {
+      risk: RISK_IDS[data.riskLevel],
+      summary: data.disclaimer,
+      signs: data.warningSigns.map((title, i) => ({ title, why: data.whyItMatters[i] })),
+      missing: data.missingInfo,
+      steps: data.recommendedActions,
+    },
+  };
 }
 
 function isTypingTarget(el) {
@@ -67,7 +89,7 @@ function KeyCap({ children, active }) {
 function PageHead({ title, sub }) {
   return (
     <div className="space-y-1">
-      <h1 className="font-display text-2xl font-bold tracking-tight text-[#F4F4FF] sm:text-3xl">{title}</h1>
+      <h2 className="font-display text-2xl font-bold tracking-tight text-[#F4F4FF] sm:text-3xl">{title}</h2>
       {sub && <p className="max-w-2xl text-[#A3A3C2]">{sub}</p>}
     </div>
   );
@@ -107,6 +129,8 @@ const CRYSTALS = [
   { x: 11, y: 64, s: 22, d: 3, r: 40 }, { x: 96, y: 58, s: 28, d: 2, r: -30 },
   { x: 2, y: 88, s: 26, d: 4, r: 12 }, { x: 88, y: 90, s: 20, d: 0.8, r: 55 },
   { x: 47, y: 4, s: 16, d: 2.6, r: -8 },
+  { x: 98, y: 34, s: 18, d: 3.4, r: 16 }, { x: 2, y: 44, s: 20, d: 1.1, r: -36 },
+  { x: 30, y: 97, s: 18, d: 2.2, r: 28 }, { x: 70, y: 96, s: 14, d: 4.4, r: -20 },
 ];
 
 function Crystal({ size, rotate, id }) {
@@ -151,22 +175,20 @@ function Cosmos() {
   );
 }
 
-/* ---------- Hero: copy on the left, 4-key macropad on the right ---------- */
-function Hero({ t, go, stats }) {
+/* ---------- Hero: REIYA copy on the left, 4-key macropad on the right ---------- */
+function Hero({ t, s, go, stats, onReserve }) {
   return (
-    <section className="hero grid items-center gap-10 py-6 lg:grid-cols-[1.05fr_0.95fr] lg:py-12">
-      <div className="space-y-6">
-        <span className="pill"><ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />{t.nav.verify}</span>
+    <section className="grid grid-cols-1 items-center gap-10 py-2 lg:grid-cols-2">
+      <div className="min-w-0 space-y-6">
+        <p className="brand">REIYA</p>
+        <span className="pill"><ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />{t.tagline}</span>
         <div className="space-y-4">
           <h1 className="hero-title font-display">{t.verify.title}</h1>
           <p className="max-w-xl text-lg text-[#A3A3C2]">{t.verify.sub}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className={`${primary} !px-6`} onClick={() => go("check")}>
-            {t.verify.fullForm}<ArrowRight className="h-4 w-4" />
-          </button>
-          <button type="button" className={`${secondary} !px-6`} onClick={() => go("simulate")}>
-            {t.verify.practiceButton}
+          <button type="button" className={`${primary} !px-7 !py-3 !text-base`} onClick={onReserve}>
+            {s.cta}<ArrowRight className="h-4 w-4" />
           </button>
         </div>
         <ul className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs text-[#6E6E8F]">
@@ -179,6 +201,7 @@ function Hero({ t, go, stats }) {
         </ul>
       </div>
 
+      <div className="pad-column">
       <div className="macropad-stage">
         <div className="horizon" aria-hidden="true"><span /><span /></div>
         <div className="pad-scene">
@@ -195,6 +218,7 @@ function Hero({ t, go, stats }) {
             </div>
           </div>
         </div>
+      </div>
         <div className="status-card glass">
           <h2 className="font-mono text-[11px] uppercase tracking-wider text-[#A3A3C2]">{t.verify.statsTitle}</h2>
           <dl className="mt-3 space-y-2">
@@ -211,17 +235,16 @@ function Hero({ t, go, stats }) {
   );
 }
 
-function VerifyView({ t, draft, setDraft, runCheck, busy, error, go, openSample }) {
+function VerifyView({ t, s, draft, setDraft, runCheck, busy, error, go, openSample }) {
   const text = draft.sampleId ? t.samples[draft.sampleId].body : draft.text;
-  const stats = [["checked", "128"], ["flagged", "9"], ["training", "74%"]];
   return (
     <div className="space-y-6">
-      <Hero t={t} go={go} stats={stats} />
+      <p className="flex gap-2 text-sm text-[#C9C8FF]"><Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{s.callsNote}</p>
       <form className={`${card} space-y-3`} onSubmit={(e) => { e.preventDefault(); runCheck(); }}>
         <label htmlFor="quick" className={`block ${h2}`}>{t.verify.quickLabel}</label>
         <textarea id="quick" rows={3} className={field} placeholder={t.verify.placeholder} value={text}
           onChange={(e) => setDraft({ ...draft, text: e.target.value, sender: draft.sampleId ? "" : draft.sender, sampleId: null })} />
-        {error && <p role="alert" className="text-sm font-medium text-[#FF8FA3]">{t.check.empty}</p>}
+        {error && <p role="alert" className="text-sm font-medium text-[#FF8FA3]">{errorText(t, s, error)}</p>}
         <div className="flex flex-wrap gap-3">
           <button type="submit" className={primary} disabled={busy}>
             {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Shield className="h-4 w-4" />}
@@ -264,7 +287,7 @@ function VerifyView({ t, draft, setDraft, runCheck, busy, error, go, openSample 
   );
 }
 
-function CheckView({ t, draft, setDraft, runCheck, busy, error }) {
+function CheckView({ t, s, draft, setDraft, runCheck, busy, error }) {
   const sample = draft.sampleId ? t.samples[draft.sampleId] : null;
   const text = sample ? sample.body : draft.text;
   // Editing any part of a sample turns it into the user's own draft.
@@ -295,7 +318,7 @@ function CheckView({ t, draft, setDraft, runCheck, busy, error }) {
             <textarea id="body" rows={9} className={field} placeholder={t.check.bodyPh} value={text}
               onChange={(e) => edit({ text: e.target.value })} />
           </div>
-          {error && <p role="alert" className="text-sm font-medium text-[#FF8FA3]">{t.check.empty}</p>}
+          {error && <p role="alert" className="text-sm font-medium text-[#FF8FA3]">{errorText(t, s, error)}</p>}
           <div className="flex flex-wrap gap-3">
             <button type="submit" className={primary} disabled={busy}>
               {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Shield className="h-4 w-4" />}
@@ -328,7 +351,7 @@ function CheckView({ t, draft, setDraft, runCheck, busy, error }) {
   );
 }
 
-function AnalyzeView({ t, result, openSample, checked, toggle, go }) {
+function AnalyzeView({ t, s, result, openSample, checked, toggle, go }) {
   const report = result.report ?? t.reports[result.sampleId];
   const level = report.risk ?? result.sampleId;
   const done = report.steps.filter((_, i) => checked[i]).length;
@@ -366,14 +389,14 @@ function AnalyzeView({ t, result, openSample, checked, toggle, go }) {
       <div className="grid items-start gap-6 lg:grid-cols-5">
         <section className={`${card} lg:col-span-3`}>
           <h2 className={h2}>{t.analyze.signs} ({report.signs.length})</h2>
-          {report.signs.length === 0 && <p className="mt-3 text-[#A3A3C2]">{t.analyze.noSigns}</p>}
+          {report.signs.length === 0 && <p className="mt-3 text-[#A3A3C2]">{result.isSample ? t.analyze.noSigns : s.noSignsLive}</p>}
           <ul className="mt-2 divide-y divide-[#9B99FF]/10">
-            {report.signs.map((s) => (
-              <li key={s.title} className="flex gap-3 py-4">
+            {report.signs.map((sign, i) => (
+              <li key={i} className="flex gap-3 py-4">
                 <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#FBBF24]" aria-hidden="true" />
                 <div>
-                  <h3 className="font-semibold text-[#F4F4FF]">{s.title}</h3>
-                  <p className="mt-1 text-sm text-[#A3A3C2]"><strong className="font-semibold text-[#F4F4FF]">{t.analyze.why}: </strong>{s.why}</p>
+                  <h3 className="font-semibold text-[#F4F4FF]">{sign.title}</h3>
+                  <p className="mt-1 text-sm text-[#A3A3C2]"><strong className="font-semibold text-[#F4F4FF]">{t.analyze.why}: </strong>{sign.why}</p>
                 </div>
               </li>
             ))}
@@ -383,8 +406,8 @@ function AnalyzeView({ t, result, openSample, checked, toggle, go }) {
           <section className={`${card} space-y-3`}>
             <h2 className={h2}>{t.analyze.missing}</h2>
             <ul className="space-y-2">
-              {report.missing.map((m) => (
-                <li key={m} className="flex gap-2 text-sm text-[#A3A3C2]"><CircleHelp className="mt-0.5 h-4 w-4 shrink-0 text-[#6E6E8F]" />{m}</li>
+              {report.missing.map((m, i) => (
+                <li key={i} className="flex gap-2 text-sm text-[#A3A3C2]"><CircleHelp className="mt-0.5 h-4 w-4 shrink-0 text-[#6E6E8F]" />{m}</li>
               ))}
             </ul>
           </section>
@@ -395,7 +418,7 @@ function AnalyzeView({ t, result, openSample, checked, toggle, go }) {
             </div>
             <ul className="space-y-1">
               {report.steps.map((step, i) => (
-                <li key={step}>
+                <li key={i}>
                   <label className="flex cursor-pointer items-start gap-3 rounded-md p-2 hover:bg-[#9B99FF]/10">
                     {/* Checkboxes are inputs, so the key listener blurs them after a click. */}
                     <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[#7673F5]" checked={!!checked[i]}
@@ -477,6 +500,10 @@ function SimulateView({ t, training, setTraining }) {
   );
 }
 
+function errorText(t, s, code) {
+  return code === "empty" ? t.check.empty : s.errors[code] ?? s.errors.upstream;
+}
+
 function LanguageModal({ t, lang, setLang, onClose }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -516,6 +543,8 @@ function LanguageModal({ t, lang, setLang, onClose }) {
 export default function App() {
   const [lang, setLang] = useState(readSavedLanguage);
   const [view, setView] = useState("verify");
+  const [activePage, setActivePage] = useState(pageFromHash);
+  const [plan, setPlan] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [typing, setTyping] = useState(false);
   const [draft, setDraftState] = useState(EMPTY_DRAFT);
@@ -523,24 +552,51 @@ export default function App() {
   const [checked, setChecked] = useState({});
   const [training, setTraining] = useState({ index: 0, answers: {} });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState(null);
   const requestId = useRef(0);
-  const t = translations[lang];
+  const s = siteCopy[lang];
+  const t = { ...translations[lang], nav: s.nav };
 
+  const showPage = useCallback((page) => {
+    if (page !== "app") { requestId.current += 1; setBusy(false); }
+    setActivePage(page);
+    if (window.location.hash !== `#${page}`) {
+      try { window.history.pushState(null, "", `#${page}`); } catch { /* history unavailable */ }
+    }
+    window.scrollTo(0, 0);
+  }, []);
+
+  // Opens one of the four tools inside the Live App page.
   const go = useCallback((next) => {
     // Drop focus so a field on the old view can't keep the keys paused.
     document.activeElement?.blur?.();
     setTyping(false);
-    setError(false);
+    setError(null);
     setView(next);
-    window.scrollTo(0, 0);
+    showPage("app");
+  }, [showPage]);
+
+  // Browser back/forward and hand-edited #hashes change the page too.
+  useEffect(() => {
+    const sync = () => {
+      const page = pageFromHash();
+      if (page !== "app") { requestId.current += 1; setBusy(false); }
+      setActivePage(page);
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener("popstate", sync);
+    window.addEventListener("hashchange", sync);
+    return () => {
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener("hashchange", sync);
+    };
   }, []);
 
   // Global macropad listener: keys 1-4 switch views, except while typing.
   useEffect(() => {
     function onKeyDown(e) {
       if (e.key === "Escape" && isTypingTarget(e.target)) { e.target.blur(); return; }
-      if (modalOpen || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (modalOpen || plan || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
       if (isTypingTarget(e.target)) return;
       // e.code covers number pads and layouts such as French AZERTY, where the
       // physical 1-4 keys type other characters.
@@ -555,7 +611,7 @@ export default function App() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [modalOpen, go]);
+  }, [modalOpen, plan, go]);
 
   useEffect(() => {
     const update = () => setTimeout(() => {
@@ -575,7 +631,7 @@ export default function App() {
     try { window.localStorage.setItem("vd-lang", lang); } catch { /* storage unavailable */ }
   }, [lang]);
 
-  const setDraft = (next) => { setError(false); setDraftState(next); };
+  const setDraft = (next) => { setError(null); setDraftState(next); };
 
   const openSample = (id) => {
     requestId.current += 1;
@@ -586,11 +642,21 @@ export default function App() {
   };
 
   const runCheck = async () => {
-    const text = draft.sampleId ? t.samples[draft.sampleId].body : draft.text;
-    if (!text.trim()) { setError(true); return; }
+    const sample = draft.sampleId ? t.samples[draft.sampleId] : null;
+    const text = sample ? sample.body : draft.text;
+    if (!text.trim()) { setError("empty"); return; }
     const id = ++requestId.current;
     setBusy(true);
-    const response = await analyzeMessage({ ...draft, text, language: lang });
+    setError(null);
+    let response;
+    try {
+      response = await analyzeMessage({ ...draft, text, sender: sample ? sample.sender : draft.sender, language: lang });
+    } catch (err) {
+      if (id !== requestId.current) return;
+      setBusy(false);
+      setError(err instanceof TypeError ? "upstream" : err.message);
+      return;
+    }
     if (id !== requestId.current) return;
     setBusy(false);
     setResult(response);
@@ -601,7 +667,7 @@ export default function App() {
   const tab = (v) => {
     const active = view === v.id;
     return (
-      <button key={v.id} type="button" onClick={() => go(v.id)} aria-current={active ? "page" : undefined}
+      <button key={v.id} type="button" onClick={() => go(v.id)} aria-current={active ? "true" : undefined}
         aria-keyshortcuts={v.key} title={`${t.keys.key} ${v.key}`}
         className={`flex min-w-0 items-center justify-between gap-2 border-b-2 px-2 py-3 text-sm font-semibold transition-colors sm:px-3 ${focus} ${active ? "border-[#7673F5] text-[#F4F4FF] shadow-[0_8px_20px_-12px_#7673F5]" : "border-transparent text-[#A3A3C2] hover:text-[#F4F4FF]"}`}>
         <span className="flex min-w-0 items-center gap-2"><v.Icon className="h-4 w-4 shrink-0" /><span className="text-left">{t.nav[v.id]}</span></span>
@@ -610,37 +676,45 @@ export default function App() {
     );
   };
 
+  const stats = [["checked", "128"], ["flagged", "9"], ["training", "74%"]];
+  const links = PAGES.map((id) => (
+    <a key={id} href={`#${id}`} aria-current={activePage === id ? "page" : undefined}
+      onClick={(e) => { e.preventDefault(); showPage(id); }}
+      className={`nav-link ${focus}`}>{s.links[id === "app" ? "live" : id]}</a>
+  ));
+
   return (
     <div className="relative flex min-h-screen flex-col bg-[#040408] font-sans text-[#F4F4FF] [color-scheme:dark]">
       <Cosmos />
-      <header className="relative z-10">
-        <div className="hairline-b bg-[#040408]/70 text-white backdrop-blur-md">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <ShieldCheck className="h-8 w-8 shrink-0 text-[#9B99FF] drop-shadow-[0_0_10px_rgba(118,115,245,0.8)]" aria-hidden="true" />
-              <div className="min-w-0">
-                <p className="font-display text-lg font-bold leading-tight tracking-wide">VerifyDesk</p>
-                <p className="text-xs text-[#A3A3C2]">{t.tagline}</p>
-              </div>
-            </div>
-            <button type="button" onClick={() => setModalOpen(true)} aria-label={t.settings}
-              className="btn btn-ghost flex shrink-0 items-center gap-2 rounded-md border border-[#9B99FF]/35 p-2 text-sm font-medium text-[#F4F4FF] focus-visible:outline-2 focus-visible:outline-[#9B99FF] sm:px-3">
-              <Settings className="h-5 w-5" /><span className="hidden sm:inline">{t.settings}</span>
-            </button>
-          </div>
+      <header className="hairline-b sticky top-0 z-20 bg-[#040408]/80 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+          <a href="#home" onClick={(e) => { e.preventDefault(); showPage("home"); }} className={`flex items-center gap-2 rounded ${focus}`}>
+            <ShieldCheck className="h-7 w-7 text-[#9B99FF] drop-shadow-[0_0_10px_rgba(118,115,245,0.8)]" aria-hidden="true" />
+            <span className="font-display text-lg font-bold tracking-[0.2em]">REIYA</span>
+          </a>
+          <nav aria-label="REIYA" className="order-last flex w-full justify-between gap-1 sm:order-none sm:w-auto">{links}</nav>
+          <button type="button" onClick={() => setModalOpen(true)} aria-label={t.settings}
+            className="btn btn-ghost flex shrink-0 items-center gap-2 rounded-md border border-[#9B99FF]/35 p-2 text-sm font-medium text-[#F4F4FF] focus-visible:outline-2 focus-visible:outline-[#9B99FF] sm:px-3">
+            <Settings className="h-5 w-5" /><span className="hidden sm:inline">{t.settings}</span>
+          </button>
         </div>
-        <nav className="hairline-b bg-[#040408]/50 backdrop-blur-md">
-          <div className="mx-auto grid max-w-6xl grid-cols-2 px-2 md:grid-cols-4">{VIEWS.map((v) => tab(v))}</div>
-        </nav>
       </header>
 
-      <main className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-8">
-        {view === "verify" && <VerifyView t={t} draft={draft} setDraft={setDraft} runCheck={runCheck} busy={busy} error={error} go={go} openSample={openSample} />}
-        {view === "check" && <CheckView t={t} draft={draft} setDraft={setDraft} runCheck={runCheck} busy={busy} error={error} />}
-        {view === "analyze" && <AnalyzeView t={t} result={result} openSample={openSample} checked={checked} toggle={(i) => setChecked((c) => ({ ...c, [i]: !c[i] }))} go={go} />}
-        {view === "simulate" && <SimulateView t={t} training={training} setTraining={setTraining} />}
+      <main className={`relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-8 ${activePage === "home" ? "justify-center" : ""}`}>
+        {activePage === "home" && <Hero t={t} s={s} go={go} stats={stats} onReserve={() => setPlan("starter")} />}
+        {activePage === "about" && <About s={s} views={VIEWS} />}
+        {activePage === "buy" && <Buy s={s} onReserve={setPlan} />}
+        {activePage === "app" && (
+          <section aria-labelledby="live-title" className="space-y-6">
+            <h1 id="live-title" className="section-title">{s.links.live}</h1>
+            <nav aria-label={s.live.title} className="glass grid grid-cols-2 px-2 md:grid-cols-4">{VIEWS.map((v) => tab(v))}</nav>
+            {view === "verify" && <VerifyView t={t} s={s} draft={draft} setDraft={setDraft} runCheck={runCheck} busy={busy} error={error} go={go} openSample={openSample} />}
+            {view === "check" && <CheckView t={t} s={s} draft={draft} setDraft={setDraft} runCheck={runCheck} busy={busy} error={error} />}
+            {view === "simulate" && <SimulateView t={t} training={training} setTraining={setTraining} />}
+            {view === "analyze" && <AnalyzeView t={t} s={s} result={result} openSample={openSample} checked={checked} toggle={(i) => setChecked((c) => ({ ...c, [i]: !c[i] }))} go={go} />}
+          </section>
+        )}
       </main>
-
       <footer className="hairline-t sticky bottom-0 z-10 bg-[#040408]/85 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-md">
         <p role="status" className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2 font-mono text-xs text-[#6E6E8F]">
           <Keyboard className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -650,6 +724,7 @@ export default function App() {
       </footer>
 
       {modalOpen && <LanguageModal t={t} lang={lang} setLang={setLang} onClose={() => setModalOpen(false)} />}
+      {plan && <ReserveModal s={s} closeLabel={t.close} plan={plan} onClose={() => setPlan(null)} />}
     </div>
   );
 }
